@@ -12,6 +12,7 @@ export const NAV_LINKS: NavLink[] = [
   { href: "/accommodation", label: "Stay" },
   { href: "/attire", label: "Attire" },
   { href: "/gifts", label: "Gifts" },
+  { href: "/gallery", label: "Gallery" },
   { href: "/faqs", label: "FAQs" },
 ];
 

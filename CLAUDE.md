@@ -75,6 +75,7 @@ Next.js 16 App Router. All data fetching in Server Components. Mutations via Ser
   - `schemas.ts` — Zod validation schemas
   - `rsvp.ts` — processRsvp business logic
   - `deadline.ts` — RSVP_DEADLINE parsing / read-only cutoff helper
+  - `gallery.ts` — photo store for `/gallery`: S3 when `GALLERY_S3_BUCKET` is set, else the local `.gallery/` folder; photos served via `api/gallery/[key]`
   - `email.ts` — confirmation email; transport switch: `SMTP_HOST` (Mailpit, dev) → Resend (prod) → skip
 
 ### Auth
@@ -99,6 +100,7 @@ Required (see `.env.example`):
 - `RESEND_API_KEY` — from resend.com (used in production; ignored locally when `SMTP_HOST` is set)
 - `NEXT_PUBLIC_BASE_URL` — `https://wedding.liedeman.perumal.co.za`
 - `SMTP_HOST` / `SMTP_PORT` — local email catcher (Mailpit on `localhost:1025`); when set, email goes to SMTP instead of Resend. Inbox UI at `http://localhost:8025`. Unset in production.
+- `GALLERY_S3_BUCKET` / `GALLERY_S3_PREFIX` / `GALLERY_S3_REGION` / `GALLERY_S3_ACCESS_KEY_ID` / `GALLERY_S3_SECRET_ACCESS_KEY` — gallery photo bucket (read-only access is enough). Unset ⇒ photos come from `GALLERY_LOCAL_DIR` (default `.gallery`, filled by `just gallery-sample`).
 - `RSVP_DEADLINE` — ISO 8601 datetime after which RSVPs become read-only (form hidden, summary only). Unset ⇒ RSVP always open (dev default).
 
 ## Test Invite

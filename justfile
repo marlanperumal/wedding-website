@@ -40,6 +40,12 @@ mail:
     @echo "Mailpit inbox: http://localhost:8025"
     @command -v xdg-open >/dev/null && xdg-open http://localhost:8025 >/dev/null 2>&1 || true
 
+# Fill the local gallery folder (stand-in for the S3 bucket) with sample photos
+gallery-sample:
+    mkdir -p .gallery
+    cp public/attire/* public/couple.jpg .gallery/
+    @echo "Sample photos copied to .gallery/ — view them at http://localhost:3000/gallery"
+
 # Apply database migrations
 migrate:
     pnpm prisma migrate deploy
@@ -57,7 +63,7 @@ studio:
     pnpm prisma studio
 
 # Full first-time setup: deps, env, database, migrations, seed
-setup: install env db-up migrate generate seed
+setup: install env db-up migrate generate seed gallery-sample
     @echo "Setup complete. Run 'just dev' to start the dev server."
 
 # Start the dev server (http://localhost:3000)
