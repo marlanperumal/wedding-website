@@ -171,10 +171,20 @@ export function getPhotoStore(env: Record<string, string | undefined> = process.
   }
   const accessKeyId = env.GALLERY_S3_ACCESS_KEY_ID
   const secretAccessKey = env.GALLERY_S3_SECRET_ACCESS_KEY
+  const region = env.GALLERY_S3_REGION
+  const missing = Object.entries({
+    GALLERY_S3_ACCESS_KEY_ID: accessKeyId,
+    GALLERY_S3_SECRET_ACCESS_KEY: secretAccessKey,
+    GALLERY_S3_REGION: region,
+  })
+    .filter(([, v]) => !v)
+    .map(([k]) => k)
+  if (missing.length > 0) {
+    throw new Error(`GALLERY_S3_BUCKET is set but ${missing.join(', ')} ${missing.length > 1 ? 'are' : 'is'} not`)
+  }
   const client = new S3Client({
-    region: env.GALLERY_S3_REGION,
-    credentials:
-      accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : undefined,
+    region,
+    credentials: { accessKeyId: accessKeyId!, secretAccessKey: secretAccessKey! },
   })
   return s3Store({ client, bucket, prefix: env.GALLERY_S3_PREFIX })
 }

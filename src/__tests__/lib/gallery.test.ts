@@ -179,3 +179,22 @@ describe('createUpload', () => {
     })
   })
 })
+
+describe('getPhotoStore with a bucket', () => {
+  it('names the S3 settings that are missing instead of guessing credentials', () => {
+    expect(() =>
+      getPhotoStore({ GALLERY_S3_BUCKET: 'bkt', GALLERY_S3_REGION: 'af-south-1', GALLERY_S3_ACCESS_KEY_ID: 'AKID' }),
+    ).toThrow('GALLERY_S3_BUCKET is set but GALLERY_S3_SECRET_ACCESS_KEY is not')
+  })
+
+  it('builds an S3 store when everything is set', () => {
+    expect(() =>
+      getPhotoStore({
+        GALLERY_S3_BUCKET: 'bkt',
+        GALLERY_S3_REGION: 'af-south-1',
+        GALLERY_S3_ACCESS_KEY_ID: 'AKID',
+        GALLERY_S3_SECRET_ACCESS_KEY: 'secret',
+      }),
+    ).not.toThrow()
+  })
+})
