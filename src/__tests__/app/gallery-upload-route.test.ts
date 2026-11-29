@@ -18,7 +18,7 @@ afterEach(() => rm(dir, { recursive: true, force: true }))
 const form = (key = 'x.jpg', type = 'image/jpeg') =>
   localStore(dir, 'test-secret').createUpload(key, type)
 
-function post(f: UploadForm, content: string | Uint8Array = 'photo-bytes', override: Record<string, string> = {}) {
+function post(f: UploadForm, content: string | Uint8Array<ArrayBuffer> = 'photo-bytes', override: Record<string, string> = {}) {
   const body = new FormData()
   for (const [k, v] of Object.entries({ ...f.fields, ...override })) body.append(k, v)
   body.append('file', new Blob([content]))
