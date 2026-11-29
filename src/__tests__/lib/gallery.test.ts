@@ -3,7 +3,17 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { NoSuchKey, S3Client } from '@aws-sdk/client-s3'
-import { getPhotoStore, isValidPhotoKey, localStore, s3Store } from '@/lib/gallery'
+import {
+  checkUpload,
+  getPhotoStore,
+  isValidPhotoKey,
+  localStore,
+  MAX_UPLOAD_BYTES,
+  newPhotoKey,
+  s3Store,
+  UPLOAD_TTL_SECONDS,
+} from '@/lib/gallery'
+import { verifyLocalUpload } from '@/lib/localUpload'
 
 describe('isValidPhotoKey', () => {
   it.each(['IMG_001.jpg', 'a.JPEG', 'b.png', 'c.webp'])('accepts %s', (k) => {
@@ -30,22 +40,22 @@ describe('localStore', () => {
   afterAll(() => rm(dir, { recursive: true, force: true }))
 
   it('lists image files only, sorted by name', async () => {
-    expect(await localStore(dir).list()).toEqual(['a.png', 'b.jpg'])
+    expect(await localStore(dir, 's').list()).toEqual(['a.png', 'b.jpg'])
   })
 
   it('returns an empty list when the folder does not exist', async () => {
-    expect(await localStore(path.join(dir, 'missing')).list()).toEqual([])
+    expect(await localStore(path.join(dir, 'missing'), 's').list()).toEqual([])
   })
 
   it('reads a photo with its content type', async () => {
-    const photo = await localStore(dir).get('b.jpg')
+    const photo = await localStore(dir, 's').get('b.jpg')
     expect(photo?.contentType).toBe('image/jpeg')
     expect(Buffer.from(photo!.body as Uint8Array).toString()).toBe('bbb')
   })
 
   it('returns null for a missing or invalid key', async () => {
-    expect(await localStore(dir).get('nope.jpg')).toBeNull()
-    expect(await localStore(dir).get('../b.jpg')).toBeNull()
+    expect(await localStore(dir, 's').get('nope.jpg')).toBeNull()
+    expect(await localStore(dir, 's').get('../b.jpg')).toBeNull()
   })
 })
 
@@ -106,5 +116,66 @@ describe('getPhotoStore', () => {
     await writeFile(path.join(dir, 'x.jpg'), 'x')
     expect(await getPhotoStore({ GALLERY_LOCAL_DIR: dir }).list()).toEqual(['x.jpg'])
     await rm(dir, { recursive: true, force: true })
+  })
+})
+
+describe('newPhotoKey', () => {
+  it('builds a time-ordered key with an extension from the type', () => {
+    const key = newPhotoKey('image/jpeg', new Date('2026-11-29T10:22:33Z'), () => 'ab12cd34')
+    expect(key).toBe('20261129T102233Z-ab12cd34.jpg')
+    expect(isValidPhotoKey(key)).toBe(true)
+    expect(newPhotoKey('image/webp', new Date('2026-11-29T10:22:33Z'), () => 'ab12cd34')).toMatch(/\.webp$/)
+  })
+
+  it('uses a random suffix by default', () => {
+    expect(newPhotoKey('image/png')).toMatch(/^\d{8}T\d{6}Z-[0-9a-f]{8}\.png$/)
+  })
+})
+
+describe('checkUpload', () => {
+  const ok = { name: 'a.jpg', type: 'image/jpeg', size: 1024 * 1024 }
+  it('accepts a normal photo', () => {
+    expect(checkUpload(ok)).toBeNull()
+  })
+  it.each([
+    ['a non-image', { ...ok, type: 'text/plain' }],
+    ['an image type the gallery cannot show', { ...ok, type: 'image/heic' }],
+    ['an empty file', { ...ok, size: 0 }],
+    ['a file over 25 MB', { ...ok, size: MAX_UPLOAD_BYTES + 1 }],
+  ])('rejects %s', (_label, file) => {
+    expect(checkUpload(file)).toEqual(expect.any(String))
+  })
+})
+
+describe('createUpload', () => {
+  it('signs an S3 POST pinned to the key, type and size range', async () => {
+    const client = new S3Client({
+      region: 'af-south-1',
+      credentials: { accessKeyId: 'AKIDTEST', secretAccessKey: 'secret' },
+    })
+    const form = await s3Store({ client, bucket: 'bkt', prefix: 'wedding/' }).createUpload(
+      'x.jpg',
+      'image/jpeg',
+    )
+    expect(form.url).toContain('bkt')
+    expect(form.fields.key).toBe('wedding/x.jpg')
+    expect(form.fields['Content-Type']).toBe('image/jpeg')
+    const policy = JSON.parse(Buffer.from(form.fields.Policy, 'base64').toString())
+    expect(policy.conditions).toContainEqual(['content-length-range', 1, MAX_UPLOAD_BYTES])
+    expect(policy.conditions).toContainEqual(['eq', '$Content-Type', 'image/jpeg'])
+    const expiresIn = (new Date(policy.expiration).getTime() - Date.now()) / 1000
+    expect(expiresIn).toBeGreaterThan(UPLOAD_TTL_SECONDS - 10)
+    expect(expiresIn).toBeLessThanOrEqual(UPLOAD_TTL_SECONDS)
+  })
+
+  it('points local uploads at the stand-in route with a verifiable token', async () => {
+    const form = await localStore('/tmp/x', 'test-secret').createUpload('x.jpg', 'image/jpeg')
+    expect(form.url).toBe('/api/gallery/upload')
+    expect(form.fields.key).toBe('x.jpg')
+    expect(form.fields['Content-Type']).toBe('image/jpeg')
+    expect(await verifyLocalUpload(form.fields.token, 'test-secret')).toMatchObject({
+      key: 'x.jpg',
+      contentType: 'image/jpeg',
+    })
   })
 })
